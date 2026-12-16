@@ -1,0 +1,51 @@
+{
+  "title": "LLM Gateway — fallback routing",
+  "uid": "llm-gateway-fallback",
+  "schemaVersion": 39,
+  "version": 1,
+  "timezone": "browser",
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {"type": "datasource", "name": "DS_PROMETHEUS", "query": "prometheus", "current": {}}
+    ]
+  },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "Chat requests per second, by outcome",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"expr": "sum by (outcome) (rate(llm_gateway_chat_requests_total[5m]))", "legendFormat": "{{outcome}}"}]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "Provider attempts per second, by provider and outcome",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"expr": "sum by (provider, outcome) (rate(llm_gateway_provider_attempts_total[5m]))", "legendFormat": "{{provider}} {{outcome}}"}]
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "Circuit-breaker skips per second",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"expr": "sum by (provider) (rate(llm_gateway_provider_skipped_total[5m]))", "legendFormat": "{{provider}}"}]
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Mean chat latency (seconds)",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"expr": "rate(llm_gateway_chat_latency_seconds_sum[5m]) / rate(llm_gateway_chat_latency_seconds_count[5m])", "legendFormat": "mean"}]
+    },
+    {
+      "id": 5, "type": "barchart", "title": "USD charged per team (selected range)",
+      "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"expr": "sum by (team) (increase(llm_gateway_cost_usd_total[$__range]))", "legendFormat": "{{team}}"}]
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Tokens per second, by direction",
+      "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "${DS_PROMETHEUS}"},
+      "targets": [{"expr": "sum by (direction) (rate(llm_gateway_tokens_total[5m]))", "legendFormat": "{{direction}}"}]
+    }
+  ]
+}

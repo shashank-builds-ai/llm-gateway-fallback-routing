@@ -1,0 +1,44 @@
+{
+    "_comment": "Local demo config. Team keys are SHA-256 hashes of the clearly fake demo keys 'demo-key-alpha-not-a-secret' and 'demo-key-beta-not-a-secret'. Prices are invented demo numbers, not vendor pricing. Replace everything before any real use.",
+    "providers": [
+        {
+            "input_usd_per_1k_tokens": 0.1,
+            "kind": "echo",
+            "model": "echo-demo",
+            "name": "echo-main",
+            "output_usd_per_1k_tokens": 0.3
+        }
+    ],
+    "resilience": {
+        "backoff_seconds": 0.1,
+        "breaker_failure_threshold": 3,
+        "breaker_reset_seconds": 30,
+        "max_attempts_per_provider": 2,
+        "timeout_seconds": 10
+    },
+    "routes": {
+        "default": [
+            "echo-main"
+        ]
+    },
+    "teams": [
+        {
+            "api_key_sha256": "5f298ba6212e7544f0a89c92aebc25de9dec9751633c29c536194227dd14d274",
+            "budget_usd": 25.0,
+            "id": "alpha",
+            "rate_limit": {
+                "capacity": 20,
+                "refill_per_second": 2
+            }
+        },
+        {
+            "api_key_sha256": "91c927d128523267f6aa470f08c5388cb95228ffc01b25b569c95f90bd597423",
+            "budget_usd": 10.0,
+            "id": "beta",
+            "rate_limit": {
+                "capacity": 10,
+                "refill_per_second": 1
+            }
+        }
+    ]
+}
