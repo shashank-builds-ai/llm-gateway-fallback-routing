@@ -1,7 +1,8 @@
-"""A tiny Prometheus text-format counter registry.
+"""A tiny Prometheus text-format metrics registry.
 
-Only counters (plus a latency sum/count pair) — enough for the shipped
-Grafana dashboard, with no extra dependency. Labels are escaped per the
+Counters (plus a latency sum/count pair) and gauges for point-in-time
+values such as provider health scores -- enough for the shipped Grafana
+dashboard, with no extra dependency. Labels are escaped per the
 Prometheus exposition format.
 """
 
@@ -17,7 +18,10 @@ _DESCRIPTIONS = {
     "llm_gateway_cost_usd_total": "USD charged to team budgets by team and provider",
     "llm_gateway_chat_latency_seconds_sum": "Total chat request latency in seconds",
     "llm_gateway_chat_latency_seconds_count": "Chat requests timed",
+    "llm_gateway_provider_health_score": "Provider health score in [0, 1] from EWMA latency and error rate",
 }
+
+_GAUGES = {"llm_gateway_provider_health_score"}
 
 
 def _escape(value: str) -> str:
@@ -27,6 +31,7 @@ def _escape(value: str) -> str:
 class Metrics:
     def __init__(self) -> None:
         self._counters: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
+        self._gauges: dict[tuple[str, tuple[tuple[str, str], ...]], float] = {}
         self._lock = threading.Lock()
 
     def inc(self, name: str, amount: float = 1.0, **labels: str) -> None:
@@ -34,9 +39,15 @@ class Metrics:
         with self._lock:
             self._counters[key] = self._counters.get(key, 0.0) + amount
 
+    def set_gauge(self, name: str, value: float, **labels: str) -> None:
+        key = (name, tuple(sorted(labels.items())))
+        with self._lock:
+            self._gauges[key] = value
+
     def render(self) -> str:
         with self._lock:
-            items = sorted(self._counters.items())
+            items = sorted({**self._counters, **self._gauges}.items())
+            gauge_names = {name for name, _ in self._gauges}
         lines: list[str] = []
         seen: set[str] = set()
         for (name, labels), value in items:
@@ -44,7 +55,8 @@ class Metrics:
                 seen.add(name)
                 if name in _DESCRIPTIONS:
                     lines.append(f"# HELP {name} {_DESCRIPTIONS[name]}")
-                lines.append(f"# TYPE {name} counter")
+                kind = "gauge" if name in gauge_names or name in _GAUGES else "counter"
+                lines.append(f"# TYPE {name} {kind}")
             label_text = ""
             if labels:
                 inner = ",".join(f'{k}="{_escape(v)}"' for k, v in labels)

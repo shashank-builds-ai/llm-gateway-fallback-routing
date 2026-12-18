@@ -22,6 +22,7 @@ live vendor APIs in this repo.
 | Rate limiting | In-memory token bucket per team (capacity + refill/second); `429` with `Retry-After` |
 | Budgets | Per-team USD limit. Each request reserves an estimated cost first, then settles once at the actual cost of the provider-reported token usage. `402` when spent + reserved + estimate exceeds the limit |
 | Routing | Model alias → ordered provider chain. Retryable errors retry the same provider with backoff; any provider error then falls back to the next. Hard timeout per attempt |
+| Provider health | EWMA latency + error-rate score in [0, 1] per provider, shrunk toward a neutral prior until evidence accrues; exposed on `/readyz` and as the `llm_gateway_provider_health_score` gauge, and usable to order a route healthiest-first |
 | Circuit breaker | Per provider: opens after N consecutive failed requests, skips the provider during the reset window, then allows one half-open trial |
 | Providers | `echo` (offline demo), `openai`, `anthropic`, `ollama`. Vendor keys are read from the environment only |
 | Observability | Prometheus text `/metrics`, JSON request logs with request/trace IDs (also returned as headers), an original Grafana dashboard in `dashboards/` |
@@ -54,6 +55,31 @@ A request that fails everywhere releases its reservation and returns
 answer it received — retries and fallbacks happen inside one
 reservation and cannot double-charge.
 
+## Provider health scoring
+
+The circuit breaker is binary; health scoring is the graded version.
+Every attempt folds its latency and outcome into per-provider EWMA
+averages (`llm_gateway.health.HealthTracker`, `alpha=0.2` by default),
+blended into a score in [0, 1] where errors dominate latency
+(`error_weight=0.7`, latency measured against a 2s budget) and shrunk
+toward a neutral 0.5 prior until enough samples accumulate — one fast
+success does not crown a provider, and an unseen provider is neither
+preferred nor avoided. Scores appear on `/readyz` under `health` and on
+`/metrics` as the `llm_gateway_provider_health_score` gauge.
+
+Routing keeps the configured order by default. Opt in to
+healthiest-first ordering per router (ties keep the configured order):
+
+```python
+from llm_gateway.health import HealthTracker
+from llm_gateway.routing import Router
+
+router = Router(bindings, routes, resilience, metrics,
+                health=HealthTracker(alpha=0.3), order_by_health=True)
+router.provider_health()        # {name: ProviderHealth(...)}
+router.health_ranking("default")  # provider names, healthiest first
+```
+
 ## Quickstart (offline, no keys)
 
 ```bash
@@ -82,9 +108,9 @@ prices are invented demo numbers):
    llm_gateway_cost_usd_total{provider="fallback",team="alpha"} 0.0044
 ```
 
-Test suite at the time of writing: **35 passed** (`pytest`, Python
+Test suite at the time of writing: **43 passed** (`pytest`, Python
 3.12), covering failover, no double-charge, budget cutoff, 429 +
-refill, the full circuit-breaker cycle, timeouts, auth, metrics, the
+refill, the full circuit-breaker cycle, provider health scoring and health-ordered routing, timeouts, auth, metrics, the
 three HTTP adapters with mocked transport, and a check that the Grafana
 dashboard only queries metrics the gateway actually emits.
 

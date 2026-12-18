@@ -114,7 +114,12 @@ def create_app(
 
     @app.get("/readyz")
     async def readyz() -> dict[str, Any]:
-        return {"status": "ready", "routes": sorted(config.routes), "breakers": router.breaker_states()}
+        return {
+            "status": "ready",
+            "routes": sorted(config.routes),
+            "breakers": router.breaker_states(),
+            "health": {name: h.to_dict() for name, h in router.provider_health().items()},
+        }
 
     @app.get("/metrics", response_class=PlainTextResponse)
     async def metrics_endpoint() -> PlainTextResponse:
