@@ -1,3 +1,4 @@
+import math
 from decimal import Decimal
 
 import pytest
@@ -21,6 +22,20 @@ def test_token_bucket_refills_and_reports_wait(clock):
     assert bucket.try_acquire()[0]
     clock.advance(100)  # never refills past capacity
     assert bucket.available == 2
+    # Non-finite limits/costs would corrupt the bucket (NaN comparisons
+    # are always False, so a NaN cost would silently drain or pass).
+    for bad in (math.nan, math.inf, -math.inf):
+        with pytest.raises(ValueError, match="finite"):
+            TokenBucket(capacity=bad, refill_per_second=1.0, clock=clock)
+        with pytest.raises(ValueError, match="finite"):
+            TokenBucket(capacity=1.0, refill_per_second=bad, clock=clock)
+        with pytest.raises(ValueError, match="finite"):
+            bucket.try_acquire(cost=bad)
+    with pytest.raises(ValueError, match="positive"):
+        bucket.try_acquire(cost=0)
+    with pytest.raises(ValueError, match="positive"):
+        bucket.try_acquire(cost=-1)
+    assert bucket.available == 2  # rejected costs took nothing
 
 
 def test_circuit_breaker_full_cycle(clock):
